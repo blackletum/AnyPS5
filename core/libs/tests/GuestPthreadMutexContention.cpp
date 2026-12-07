@@ -2,11 +2,13 @@
 #include "prx/libkernel/Pthread/include/Mutex.hpp"
 #include "SceTypes.hpp"
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -226,8 +228,8 @@ void ReleaseLast(Task* task) {
     }
 }
 
-void CheckHandoffThenDestroy(int type) {
-    for (int round = 0; round < 3000; ++round) {
+void CheckHandoffThenDestroy(int type, int first, int count) {
+    for (int round = first; round < first + count; ++round) {
         const int users = 2 + round % 3;
         auto* counted = new Counted();
         counted->mutex = MakeMutex(type);
@@ -247,9 +249,26 @@ void CheckHandoffThenDestroy(int type) {
     }
 }
 
+int Argument(const char* value) {
+    int number = 0;
+    const auto* last = value + std::strlen(value);
+    const auto [end, error] = std::from_chars(value, last, number);
+    Require(error == std::errc{} && end == last, "invalid test argument");
+    return number;
 }
 
-int main() {
+}
+
+int main(int argc, char** argv) {
+    Require(argc == 1 || argc == 4, "usage: [type first-round round-count]");
+    if (argc == 4) {
+        const int type = Argument(argv[1]);
+        const int first = Argument(argv[2]);
+        const int count = Argument(argv[3]);
+        Require(type >= ErrorCheck && type <= Adaptive && first >= 0 && first < 3000 && count > 0 && count <= 3000 - first, "invalid handoff test range");
+        CheckHandoffThenDestroy(type, first, count);
+        return 0;
+    }
     for (const int type : {ErrorCheck, Normal, Adaptive})
         CheckExclusion(type, 1);
     CheckExclusion(Recursive, 1);
@@ -258,8 +277,6 @@ int main() {
         CheckWaitersAreWoken(type);
         CheckOwnership(type);
     }
-    for (const int type : {ErrorCheck, Normal, Adaptive, Recursive})
-        CheckHandoffThenDestroy(type);
     CheckRecursiveDepth();
     CheckTimedHandoff();
 }

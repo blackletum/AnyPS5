@@ -1,0 +1,12 @@
+foreach(type RANGE 1 4)
+    foreach(batch RANGE 0 2)
+        math(EXPR first "${batch} * 1000")
+        set(testName "guest_pthread_mutex_handoff_${type}_${batch}")
+        add_test(NAME ${testName} COMMAND guest_pthread_mutex_contention_tests ${type} ${first} 1000)
+        set_tests_properties(${testName} PROPERTIES TIMEOUT 30)
+        if(WIN32)
+            set_tests_properties(${testName} PROPERTIES ENVIRONMENT_MODIFICATION
+                "PATH=path_list_prepend:$<TARGET_FILE_DIR:libkernel>")
+        endif()
+    endforeach()
+endforeach()
